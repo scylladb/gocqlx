@@ -63,6 +63,8 @@ test: start-scylla
 	@$(GOTEST) ./qb
 	echo "==> Running tests... in ./table"
 	@$(GOTEST) ./table
+	echo "==> Running tests... in ./entitybatch"
+	@$(GOTEST) ./entitybatch
 	echo "==> Running tests... in ./migrate"
 	@$(GOTEST) ./migrate
 	echo "==> Running tests... in ./dbutil"
