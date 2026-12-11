@@ -5,7 +5,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "pygments>=2.18.0",
-    "sphinx-scylladb-theme>=1.10.0,<1.11",
+    "sphinx-scylladb-theme>=1.11.1,<1.12",
     "myst-parser>=5.0.0",
     "sphinx-autobuild>=2025.08.25",
     "sphinx>=9.1.1,<10",
