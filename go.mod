@@ -13,7 +13,7 @@ require (
 
 require (
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.0 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 )
 
 replace github.com/gocql/gocql => github.com/scylladb/gocql v1.20.0
