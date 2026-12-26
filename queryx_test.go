@@ -256,3 +256,67 @@ func TestQueryxProtocolV5Options(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestQueryxBindErrorPreventsExecution(t *testing.T) {
+	type row struct {
+		ID int
+	}
+
+	// The query has no session, executing it would panic.
+	newQuery := func(t *testing.T) *Queryx {
+		t.Helper()
+		q := Query(&gocql.Query{}, []string{"id"}).BindMap(map[string]interface{}{"id": 1})
+		if err := q.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return q.BindMap(map[string]interface{}{})
+	}
+
+	tests := map[string]func(q *Queryx) error{
+		"Scan": func(q *Queryx) error {
+			var id int
+			return q.Scan(&id)
+		},
+		"ExecCAS": func(q *Queryx) error {
+			applied, err := q.ExecCAS()
+			if applied {
+				t.Error("ExecCAS() reported the query as applied")
+			}
+			return err
+		},
+		"Iter Scan": func(q *Queryx) error {
+			var id int
+			iter := q.Iter()
+			if iter.Scan(&id) {
+				t.Error("Scan() returned a row")
+			}
+			return iter.Close()
+		},
+		"Iter StructScan": func(q *Queryx) error {
+			iter := q.Iter()
+			if iter.StructScan(&row{}) {
+				t.Error("StructScan() returned a row")
+			}
+			return iter.Close()
+		},
+		"Iter Get": func(q *Queryx) error {
+			return q.Iter().StructOnly().Get(&row{})
+		},
+		"Iter Select": func(q *Queryx) error {
+			var rows []row
+			return q.Iter().Select(&rows)
+		},
+	}
+
+	for name, run := range tests {
+		t.Run(name, func(t *testing.T) {
+			q := newQuery(t)
+			if q.Err() == nil {
+				t.Fatal("expected a binding error")
+			}
+			if err := run(q); err != q.Err() {
+				t.Errorf("got error %v, expected %v", err, q.Err())
+			}
+		})
+	}
+}
