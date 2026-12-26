@@ -179,9 +179,8 @@ func (q *Queryx) bindStructArgs(arg0 interface{}, arg1 map[string]interface{}) (
 		v = v.Elem()
 	}
 
-	err := q.Mapper.TraversalsByNameFunc(v.Type(), q.Names, func(i int, t []int) error {
-		if len(t) != 0 {
-			val := reflectx.FieldByIndexesReadOnly(v, t)
+	bind := func(i int, t []int) error {
+		if val, ok := fieldByIndexes(v, t); ok {
 			arglist = append(arglist, val.Interface())
 		} else {
 			val, ok := arg1[q.Names[i]]
@@ -196,9 +195,37 @@ func (q *Queryx) bindStructArgs(arg0 interface{}, arg1 map[string]interface{}) (
 		}
 
 		return nil
-	})
+	}
+
+	// A nil arg0 has no fields, all names are looked up in arg1.
+	if !v.IsValid() {
+		for i := range q.Names {
+			if err := bind(i, nil); err != nil {
+				return arglist, err
+			}
+		}
+		return arglist, nil
+	}
+
+	err := q.Mapper.TraversalsByNameFunc(v.Type(), q.Names, bind)
 
 	return arglist, err
+}
+
+// fieldByIndexes returns the field of v for the given traversal. It returns false
+// if there is no such field, or if it belongs to a nil embedded or nested struct.
+func fieldByIndexes(v reflect.Value, traversal []int) (reflect.Value, bool) {
+	if len(traversal) == 0 {
+		return reflect.Value{}, false
+	}
+	for _, i := range traversal {
+		v = reflect.Indirect(v)
+		if !v.IsValid() {
+			return reflect.Value{}, false
+		}
+		v = v.Field(i)
+	}
+	return v, true
 }
 
 // BindMap binds query named parameters using map.
