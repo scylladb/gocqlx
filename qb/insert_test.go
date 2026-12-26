@@ -26,8 +26,25 @@ func TestInsertBuilder(t *testing.T) {
 		// Basic test for insert JSON
 		{
 			B: Insert("cycling.cyclist_name").Columns("id", "user_uuid", "firstname").Json(),
-			S: "INSERT INTO cycling.cyclist_name JSON ?",
+			S: "INSERT INTO cycling.cyclist_name JSON ? ",
 			N: nil,
+		},
+		// Insert JSON keeps IF NOT EXISTS
+		{
+			B: Insert("cycling.cyclist_name").Json().Unique(),
+			S: "INSERT INTO cycling.cyclist_name JSON ? IF NOT EXISTS ",
+			N: nil,
+		},
+		// Insert JSON keeps USING
+		{
+			B: Insert("cycling.cyclist_name").TTL(time.Second).Timestamp(time.Date(2005, 5, 5, 0, 0, 0, 0, time.UTC)).Timeout(time.Second).Json(),
+			S: "INSERT INTO cycling.cyclist_name JSON ? USING TTL 1 AND TIMESTAMP 1115251200000000 AND TIMEOUT 1s ",
+			N: nil,
+		},
+		{
+			B: Insert("cycling.cyclist_name").Json().Unique().TTLNamed("ttl").TimestampNamed("ts"),
+			S: "INSERT INTO cycling.cyclist_name JSON ? IF NOT EXISTS USING TTL ? AND TIMESTAMP ? ",
+			N: []string{"ttl", "ts"},
 		},
 		// Change table name
 		{
