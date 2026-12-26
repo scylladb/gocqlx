@@ -35,3 +35,137 @@ func TestBatchProtocolV5Options(t *testing.T) {
 		t.Fatalf("batch has %d entries, want 1", len(got.Entries))
 	}
 }
+
+func TestBatchBindWrapsUDT(t *testing.T) {
+	type fullName struct {
+		UDT
+		FirstName string
+	}
+	type person struct {
+		Name fullName
+	}
+
+	var (
+		name    = fullName{FirstName: "Ann"}
+		textTyp = gocql.NewNativeType(4, gocql.TypeText)
+		qry     = Query(&gocql.Query{}, []string{"name"})
+	)
+
+	for _, test := range []struct {
+		bind func(b *Batch, qry *Queryx) error
+		name string
+	}{
+		{name: "Bind", bind: func(b *Batch, qry *Queryx) error { return b.Bind(qry, name) }},
+		{name: "BindStruct", bind: func(b *Batch, qry *Queryx) error { return b.BindStruct(qry, person{Name: name}) }},
+		{name: "BindMap", bind: func(b *Batch, qry *Queryx) error {
+			return b.BindMap(qry, map[string]interface{}{"name": name})
+		}},
+		{name: "BindStructMap", bind: func(b *Batch, qry *Queryx) error {
+			return b.BindStructMap(qry, struct{}{}, map[string]interface{}{"name": name})
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			b := &Batch{Batch: &gocql.Batch{Type: gocql.LoggedBatch}}
+			if err := test.bind(b, qry); err != nil {
+				t.Fatal(err)
+			}
+			u, ok := b.Entries[0].Args[0].(gocql.UDTMarshaler)
+			if !ok {
+				t.Fatalf("argument is %T, expected a UDTMarshaler", b.Entries[0].Args[0])
+			}
+			data, err := u.MarshalUDT("first_name", textTyp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != "Ann" {
+				t.Errorf("first_name = %q, expected Ann", data)
+			}
+		})
+	}
+
+	t.Run("strict", func(t *testing.T) {
+		b := &Batch{Batch: &gocql.Batch{Type: gocql.LoggedBatch}}
+		if err := b.Bind(Query(&gocql.Query{}, []string{"name"}).Strict(), name); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Entries[0].Args[0].(gocql.UDTMarshaler).MarshalUDT("last_name", textTyp); err == nil {
+			t.Error("expected an error for a field missing in the struct")
+		}
+	})
+
+	t.Run("arguments of the caller are kept", func(t *testing.T) {
+		b := &Batch{Batch: &gocql.Batch{Type: gocql.LoggedBatch}}
+		args := []interface{}{name}
+		if err := b.Bind(qry, args...); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := args[0].(fullName); !ok {
+			t.Errorf("args[0] is %T, expected fullName", args[0])
+		}
+	})
+}
+
+type customUDT struct {
+	UDT
+	FirstName string
+}
+
+func (customUDT) MarshalUDT(string, gocql.TypeInfo) ([]byte, error) {
+	return []byte("custom"), nil
+}
+
+func TestBindUDTArgument(t *testing.T) {
+	type address struct {
+		City string
+	}
+	type fullName struct {
+		UDT
+		FirstName *string
+		Address   *address
+	}
+
+	textTyp := gocql.NewNativeType(4, gocql.TypeText)
+	bind := func(t *testing.T, arg interface{}) interface{} {
+		t.Helper()
+		b := &Batch{Batch: &gocql.Batch{Type: gocql.LoggedBatch}}
+		if err := b.Bind(Query(&gocql.Query{}, []string{"name"}), arg); err != nil {
+			t.Fatal(err)
+		}
+		return b.Entries[0].Args[0]
+	}
+
+	t.Run("nil pointer", func(t *testing.T) {
+		if v, ok := bind(t, (*fullName)(nil)).(*fullName); !ok || v != nil {
+			t.Errorf("got %#v, expected a nil *fullName", v)
+		}
+	})
+
+	t.Run("nil fields are null and not allocated", func(t *testing.T) {
+		name := &fullName{}
+		for _, arg := range []interface{}{name, *name} {
+			u := bind(t, arg).(gocql.UDTMarshaler)
+			for _, field := range []string{"first_name", "address.city"} {
+				data, err := u.MarshalUDT(field, textTyp)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if data != nil {
+					t.Errorf("%s = %q, expected null", field, data)
+				}
+			}
+		}
+		if name.FirstName != nil || name.Address != nil {
+			t.Errorf("binding changed the argument to %+v", name)
+		}
+	})
+
+	t.Run("own marshaler", func(t *testing.T) {
+		data, err := bind(t, customUDT{FirstName: "Ann"}).(gocql.UDTMarshaler).MarshalUDT("first_name", textTyp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != "custom" {
+			t.Errorf("first_name = %q, expected custom", data)
+		}
+	})
+}

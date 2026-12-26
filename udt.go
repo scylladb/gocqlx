@@ -40,6 +40,9 @@ func makeUDT(value reflect.Value, mapper *reflectx.Mapper, strict bool) udt {
 func (u udt) MarshalUDT(name string, info gocql.TypeInfo) ([]byte, error) {
 	value, ok := u.field[name]
 	if ok {
+		if !value.IsValid() {
+			return nil, nil
+		}
 		return gocql.Marshal(info, value.Interface())
 	}
 	if !u.strict {
@@ -70,9 +73,50 @@ func udtWrapValue(value reflect.Value, mapper *reflectx.Mapper, strict bool) int
 // udtWrapSlice adds UDT wrapper if needed.
 func udtWrapSlice(mapper *reflectx.Mapper, strict bool, v []interface{}) []interface{} {
 	for i := range v {
-		if _, ok := v[i].(UDT); ok {
+		if _, ok := v[i].(UDT); ok && !isNilPointer(v[i]) {
 			v[i] = makeUDT(reflect.ValueOf(v[i]), mapper, strict)
 		}
 	}
 	return v
+}
+
+// udtWrapArgs adds UDT wrapper to query arguments if needed. The arguments are only read,
+// nil pointers and types with their own marshaler are left to the driver.
+func udtWrapArgs(mapper *reflectx.Mapper, strict bool, v []interface{}) []interface{} {
+	for i := range v {
+		if _, ok := v[i].(UDT); !ok || isNilPointer(v[i]) {
+			continue
+		}
+		switch v[i].(type) {
+		case gocql.Marshaler, gocql.UDTMarshaler:
+			continue
+		}
+		value := reflect.Indirect(reflect.ValueOf(v[i]))
+		v[i] = udt{value: value, field: readOnlyFieldMap(value, mapper), strict: strict}
+	}
+	return v
+}
+
+func isNilPointer(v interface{}) bool {
+	value := reflect.ValueOf(v)
+	return value.Kind() == reflect.Ptr && value.IsNil()
+}
+
+// readOnlyFieldMap is mapper.FieldMap that doesn't allocate nil pointers and maps in value.
+// A field below a nil pointer is mapped to the zero reflect.Value.
+func readOnlyFieldMap(value reflect.Value, mapper *reflectx.Mapper) map[string]reflect.Value {
+	names := mapper.TypeMap(value.Type()).Names
+	fields := make(map[string]reflect.Value, len(names))
+	for name, info := range names {
+		field := value
+		for _, i := range info.Index {
+			field = reflect.Indirect(field)
+			if !field.IsValid() {
+				break
+			}
+			field = field.Field(i)
+		}
+		fields[name] = field
+	}
+	return fields
 }
