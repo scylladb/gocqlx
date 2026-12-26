@@ -203,6 +203,23 @@ func TestQueryxBindMap(t *testing.T) {
 		}
 	})
 
+	t.Run("unset empty transformer with nil value", func(t *testing.T) {
+		m := map[string]interface{}{
+			"name": "name",
+			"age":  nil,
+		}
+
+		names := []string{"name", "age"}
+		args, err := Query(nil, names).WithBindTransformer(UnsetEmptyTransformer).bindMapArgs(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if diff := cmp.Diff(args, []interface{}{"name", gocql.UnsetValue}); diff != "" {
+			t.Error("args mismatch", diff)
+		}
+	})
+
 	t.Run("error", func(t *testing.T) {
 		names := []string{"name", "first", "not_found"}
 		_, err := Query(nil, names).bindMapArgs(v)
