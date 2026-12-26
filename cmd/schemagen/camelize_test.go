@@ -23,9 +23,21 @@ func TestCamelize(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			if got := camelize(tt.input); got != tt.want {
+			got, err := camelize(tt.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
 				t.Errorf("camelize() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCamelizeRejectsUnsupportedNames(t *testing.T) {
+	for _, input := range []string{"cdc$stream_id", "first-name", "first name", "a.b"} {
+		if got, err := camelize(input); err == nil {
+			t.Errorf("camelize(%q) = %q, want an error", input, got)
+		}
 	}
 }

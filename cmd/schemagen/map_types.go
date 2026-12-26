@@ -107,7 +107,11 @@ func goTypeForScyllaType(s string, allowTuple bool) (goType string, isComparable
 	// Bare identifiers are treated as UDT references here. This parser does not
 	// have UDT metadata, so UDT field comparability is validated earlier by
 	// validateMapKeyTypes before templates call mapScyllaToGoType.
-	return camelize(s) + "UserType", true, nil
+	name, err = camelize(s)
+	if err != nil {
+		return "", false, err
+	}
+	return name + "UserType", true, nil
 }
 
 func unsupportedTupleElementError(s string) error {

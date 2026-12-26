@@ -541,3 +541,57 @@ func runSchemagen(t *testing.T, pkgname string) []byte {
 	}
 	return b
 }
+
+func TestRenderTemplateIgnoresCDCLogTables(t *testing.T) {
+	pkgname := *flagPkgname
+	ignoreNames := *flagIgnoreNames
+	t.Cleanup(func() {
+		*flagPkgname = pkgname
+		*flagIgnoreNames = ignoreNames
+	})
+
+	*flagPkgname = "schemagentest"
+	*flagIgnoreNames = ""
+
+	idColumn := &gocql.ColumnMetadata{Name: "id", Type: "uuid"}
+	streamColumn := &gocql.ColumnMetadata{Name: "cdc$stream_id", Type: "blob"}
+	newTable := func(name string, column *gocql.ColumnMetadata) *gocql.TableMetadata {
+		return &gocql.TableMetadata{
+			Name:           name,
+			Columns:        map[string]*gocql.ColumnMetadata{column.Name: column},
+			OrderedColumns: []string{column.Name},
+			PartitionKey:   []*gocql.ColumnMetadata{column},
+		}
+	}
+
+	b, err := renderTemplate(&gocql.KeyspaceMetadata{
+		Tables: map[string]*gocql.TableMetadata{
+			"users":                newTable("users", idColumn),
+			"users_scylla_cdc_log": newTable("users_scylla_cdc_log", streamColumn),
+			// A regular table that only looks like a log by its name.
+			"notes_scylla_cdc_log": newTable("notes_scylla_cdc_log", idColumn),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := string(b)
+	for _, name := range []string{"Users = table.New", "NotesScyllaCdcLog = table.New"} {
+		if !strings.Contains(source, name) {
+			t.Errorf("generated source does not include %q:\n%s", name, source)
+		}
+	}
+	if strings.Contains(source, "users_scylla_cdc_log") {
+		t.Errorf("generated source includes the CDC log table:\n%s", source)
+	}
+
+	_, err = renderTemplate(&gocql.KeyspaceMetadata{
+		Tables: map[string]*gocql.TableMetadata{
+			"users": newTable("users", &gocql.ColumnMetadata{Name: "first-name", Type: "text"}),
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "first-name") {
+		t.Errorf("got error %v, expected it to name the unsupported column", err)
+	}
+}
