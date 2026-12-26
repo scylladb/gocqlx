@@ -347,3 +347,39 @@ func (iter *Iterx) checkErrAndNotFound() error {
 	}
 	return nil
 }
+
+// Scanner returns a row Scanner like gocql.Iter.Scanner. If the iterator already
+// failed, e.g. because binding the query failed, the Scanner has no rows and its
+// Err method returns the error.
+func (iter *Iterx) Scanner() gocql.Scanner {
+	s := iter.Iter.Scanner()
+	if iter.err != nil {
+		return errScanner{Scanner: s, err: iter.err}
+	}
+	return s
+}
+
+// SliceMap returns all rows as maps like gocql.Iter.SliceMap and closes the
+// iterator. If the iterator already failed, it returns the error.
+func (iter *Iterx) SliceMap() ([]map[string]interface{}, error) {
+	if err := iter.err; err != nil {
+		_ = iter.Close()
+		return nil, err
+	}
+	return iter.Iter.SliceMap()
+}
+
+// errScanner is a Scanner of an iterator that failed before the first row.
+type errScanner struct {
+	gocql.Scanner
+	err error
+}
+
+func (s errScanner) Next() bool {
+	return false
+}
+
+func (s errScanner) Err() error {
+	_ = s.Scanner.Err()
+	return s.err
+}

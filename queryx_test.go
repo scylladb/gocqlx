@@ -299,6 +299,20 @@ func TestQueryxBindErrorPreventsExecution(t *testing.T) {
 			}
 			return iter.Close()
 		},
+		"Iter Scanner": func(q *Queryx) error {
+			scanner := q.Iter().Scanner()
+			if scanner.Next() {
+				t.Error("Next() returned a row")
+			}
+			return scanner.Err()
+		},
+		"Iter SliceMap": func(q *Queryx) error {
+			rows, err := q.Iter().SliceMap()
+			if len(rows) != 0 {
+				t.Error("SliceMap() returned rows")
+			}
+			return err
+		},
 		"Iter Get": func(q *Queryx) error {
 			return q.Iter().StructOnly().Get(&row{})
 		},
