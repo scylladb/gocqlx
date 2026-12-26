@@ -256,3 +256,44 @@ func TestQueryxProtocolV5Options(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestQueryxBindStructNil(t *testing.T) {
+	type Person struct {
+		Name string
+	}
+	type employee struct {
+		*Person
+		ID int
+	}
+
+	names := []string{"id", "name"}
+	fallback := map[string]interface{}{"id": 1, "name": "Ann"}
+
+	for _, tt := range []struct {
+		name string
+		arg  interface{}
+		want []interface{}
+	}{
+		{"nil", nil, []interface{}{1, "Ann"}},
+		{"nil struct pointer", (*employee)(nil), []interface{}{1, "Ann"}},
+		{"nil embedded struct", employee{ID: 2}, []interface{}{2, "Ann"}},
+		{"embedded struct", employee{ID: 2, Person: &Person{Name: "Bob"}}, []interface{}{2, "Bob"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			q := Query(nil, names)
+
+			args, err := q.bindStructArgs(tt.arg, fallback)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(args, tt.want); diff != "" {
+				t.Error("args mismatch", diff)
+			}
+
+			_, err = q.bindStructArgs(tt.arg, nil)
+			if wantErr := tt.name != "embedded struct"; (err != nil) != wantErr {
+				t.Errorf("without a map got error %v, expected an error: %v", err, wantErr)
+			}
+		})
+	}
+}
