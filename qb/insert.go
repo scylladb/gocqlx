@@ -49,29 +49,27 @@ func (b *InsertBuilder) ToCql() (stmt string, names []string) {
 	cql.WriteByte(' ')
 
 	if b.json {
-		// Ignore everything else since it goes into the Json
-		cql.WriteString("JSON ?")
-		stmt = cql.String()
-		return
-	}
-
-	cql.WriteByte('(')
-	for i, c := range b.columns {
-		cql.WriteString(c.column)
-		if i < len(b.columns)-1 {
-			cql.WriteByte(',')
+		// Ignore the columns since they go into the Json
+		cql.WriteString("JSON ? ")
+	} else {
+		cql.WriteByte('(')
+		for i, c := range b.columns {
+			cql.WriteString(c.column)
+			if i < len(b.columns)-1 {
+				cql.WriteByte(',')
+			}
 		}
-	}
-	cql.WriteString(") ")
+		cql.WriteString(") ")
 
-	cql.WriteString("VALUES (")
-	for i, c := range b.columns {
-		names = append(names, c.value.writeCql(&cql)...)
-		if i < len(b.columns)-1 {
-			cql.WriteByte(',')
+		cql.WriteString("VALUES (")
+		for i, c := range b.columns {
+			names = append(names, c.value.writeCql(&cql)...)
+			if i < len(b.columns)-1 {
+				cql.WriteByte(',')
+			}
 		}
+		cql.WriteString(") ")
 	}
-	cql.WriteString(") ")
 
 	if b.unique {
 		cql.WriteString("IF NOT EXISTS ")
