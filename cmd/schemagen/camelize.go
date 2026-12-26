@@ -9,7 +9,7 @@ import (
 	"unicode"
 )
 
-func camelize(s string) string {
+func camelize(s string) (string, error) {
 	buf := []byte(s)
 	out := make([]byte, 0, len(buf))
 	underscoreSeen := false
@@ -17,7 +17,7 @@ func camelize(s string) string {
 	l := len(buf)
 	for i := 0; i < l; i++ {
 		if !allowedBindRune(buf[i]) && buf[i] != '_' {
-			panic(fmt.Sprint("not allowed name ", s))
+			return "", fmt.Errorf("name %q contains %q, only letters, digits and underscores are supported", s, buf[i])
 		}
 
 		b := rune(buf[i])
@@ -35,7 +35,7 @@ func camelize(s string) string {
 		out = append(out, byte(b))
 	}
 
-	return string(out)
+	return string(out), nil
 }
 
 func allowedBindRune(b byte) bool {

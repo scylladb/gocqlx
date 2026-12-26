@@ -104,7 +104,7 @@ func renderTemplate(md *gocql.KeyspaceMetadata) ([]byte, error) {
 	}
 
 	// Then remove all tables, views, and indices if their names match the
-	// filter. Also skip internal Paxos tables created by LWT.
+	// filter. Also skip internal Paxos tables created by LWT and CDC log tables.
 	ignoredNames := make(map[string]struct{})
 	for _, ignoredName := range strings.Split(*flagIgnoreNames, ",") {
 		if ignoredName == "" {
@@ -117,8 +117,8 @@ func renderTemplate(md *gocql.KeyspaceMetadata) ([]byte, error) {
 		delete(md.Views, name)
 		delete(md.Indexes, name)
 	}
-	for name := range md.Tables {
-		if strings.HasSuffix(name, "$paxos") {
+	for name, t := range md.Tables {
+		if strings.HasSuffix(name, "$paxos") || isCDCLogTable(name, t) {
 			delete(md.Tables, name)
 		}
 	}
@@ -189,6 +189,17 @@ func renderTemplate(md *gocql.KeyspaceMetadata) ([]byte, error) {
 		return nil, fmt.Errorf("template: %w", err)
 	}
 	return format.Source(buf.Bytes())
+}
+
+// isCDCLogTable tests whether the table is the log that ScyllaDB creates for a
+// table with CDC enabled. Its metadata columns, like cdc$stream_id, have no
+// valid Go name.
+func isCDCLogTable(name string, t *gocql.TableMetadata) bool {
+	if !strings.HasSuffix(name, "_scylla_cdc_log") {
+		return false
+	}
+	_, ok := t.Columns["cdc$stream_id"]
+	return ok
 }
 
 func createSession() (gocqlx.Session, error) {
