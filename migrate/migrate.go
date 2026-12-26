@@ -317,8 +317,8 @@ func applyMigration(ctx context.Context, session gocqlx.Session, f fs.FS, path s
 			}
 		}
 
-		// trim new lines and all whitespace characters
-		stmt = strings.TrimSpace(stmt)
+		// trim whitespace and the comments in front of the statement
+		stmt = trimComments(stmt)
 
 		// Process statement based on its type
 		if cb := isCallback(stmt); cb != "" {
@@ -337,14 +337,14 @@ func applyMigration(ctx context.Context, session gocqlx.Session, f fs.FS, path s
 				}
 				return fmt.Errorf("callback %s: %w", cb, err)
 			}
-		} else if stmt != "" && !isComment(stmt) {
-			// Execute SQL statements (skip empty statements and comments)
+		} else if stmt != "" {
+			// Execute SQL statements (skip empty statements)
 			q := session.ContextQuery(operationCtx, stmt, nil).RetryPolicy(nil)
 			if err := q.ExecRelease(); err != nil {
 				return fmt.Errorf("statement %d: %w", i, err)
 			}
 		}
-		// Regular comments and empty statements are silently skipped
+		// Empty statements, including those with comments only, are silently skipped
 
 		// update info
 		info.Done = i
@@ -376,9 +376,14 @@ func isCallback(stmt string) (name string) {
 	return s[1]
 }
 
-// isComment returns true if the statement is a SQL comment that should be ignored.
-// It distinguishes between regular comments (which should be skipped) and
-// callback commands (which should be processed).
-func isComment(stmt string) bool {
-	return strings.HasPrefix(stmt, "--") && isCallback(stmt) == ""
+// trimComments removes surrounding whitespace and the comment lines in front of
+// a statement, and returns an empty string if nothing else is left.
+// Callback commands are comments too, but they should be processed and are kept.
+func trimComments(stmt string) string {
+	stmt = strings.TrimSpace(stmt)
+	for strings.HasPrefix(stmt, "--") && isCallback(stmt) == "" {
+		_, rest, _ := strings.Cut(stmt, "\n")
+		stmt = strings.TrimSpace(rest)
+	}
+	return stmt
 }
