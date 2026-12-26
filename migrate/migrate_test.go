@@ -262,6 +262,30 @@ func TestMigrationWithTrailingComment(t *testing.T) {
 	}
 }
 
+func TestMigrationWithLeadingComment(t *testing.T) {
+	session := gocqlxtest.CreateSession(t)
+	defer session.Close()
+	recreateTables(t, session)
+
+	if err := session.ExecStmt(migrateSchema); err != nil {
+		t.Fatal(err)
+	}
+
+	f := makeTestFS(t, 0)
+	migrationContent := "-- Comment\n\n" + fmt.Sprintf(insertMigrate, 0) + ";"
+	err := f.WriteFile("0.cql", []byte(migrationContent), fs.ModePerm)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrate.FromFS(context.Background(), session, f); err != nil {
+		t.Fatal(err)
+	}
+	if c := countMigrations(t, session); c != 1 {
+		t.Fatal("expected 1 migration got", c)
+	}
+}
+
 func TestIsCallback(t *testing.T) {
 	table := []struct {
 		Name string
@@ -313,55 +337,79 @@ func TestIsCallback(t *testing.T) {
 	}
 }
 
-func TestIsComment(t *testing.T) {
+func TestTrimComments(t *testing.T) {
 	table := []struct {
-		Name      string
-		Stmt      string
-		IsComment bool
+		Name     string
+		Stmt     string
+		Expected string
 	}{
 		{
-			Name:      "CQL statement",
-			Stmt:      "SELECT * from X;",
-			IsComment: false,
+			Name:     "CQL statement",
+			Stmt:     "SELECT * from X;",
+			Expected: "SELECT * from X;",
 		},
 		{
-			Name:      "Regular comment",
-			Stmt:      "-- This is a comment",
-			IsComment: true,
+			Name:     "Regular comment",
+			Stmt:     "-- This is a comment",
+			Expected: "",
 		},
 		{
-			Name:      "Comment with additional text",
-			Stmt:      "-- ttl 1 hour",
-			IsComment: true,
+			Name:     "Comment with semicolon",
+			Stmt:     "-- ttl 1 hour;",
+			Expected: "",
 		},
 		{
-			Name:      "Callback command (not a regular comment)",
-			Stmt:      "-- CALL Foo;",
-			IsComment: false,
+			Name:     "Callback command",
+			Stmt:     "-- CALL Foo;",
+			Expected: "-- CALL Foo;",
 		},
 		{
-			Name:      "Callback with spaces (not a regular comment)",
-			Stmt:      "--   CALL Bar;",
-			IsComment: false,
+			Name:     "Callback with spaces",
+			Stmt:     "  --   CALL Bar;",
+			Expected: "--   CALL Bar;",
 		},
 		{
-			Name:      "Empty statement",
-			Stmt:      "",
-			IsComment: false,
+			Name:     "Empty statement",
+			Stmt:     "",
+			Expected: "",
 		},
 		{
-			Name:      "Whitespace only",
-			Stmt:      "   ",
-			IsComment: false,
+			Name:     "Whitespace only",
+			Stmt:     "   ",
+			Expected: "",
+		},
+		{
+			Name:     "Comment before statement",
+			Stmt:     "\n-- Comment\n\nCREATE TABLE bar (id int);",
+			Expected: "CREATE TABLE bar (id int);",
+		},
+		{
+			Name:     "Comment before statement with CRLF",
+			Stmt:     "-- Comment\r\nCREATE TABLE bar (id int);",
+			Expected: "CREATE TABLE bar (id int);",
+		},
+		{
+			Name:     "Many comments before statement",
+			Stmt:     "-- One\n  -- Two\nSELECT * from X;",
+			Expected: "SELECT * from X;",
+		},
+		{
+			Name:     "Comment before callback",
+			Stmt:     "-- Comment\n-- CALL Foo;",
+			Expected: "-- CALL Foo;",
+		},
+		{
+			Name:     "Comment inside statement",
+			Stmt:     "SELECT *\n-- Comment\nfrom X;",
+			Expected: "SELECT *\n-- Comment\nfrom X;",
 		},
 	}
 
 	for i := range table {
 		test := table[i]
 		t.Run(test.Name, func(t *testing.T) {
-			result := migrate.IsComment(test.Stmt)
-			if result != test.IsComment {
-				t.Errorf("IsComment(%q) = %v, expected %v", test.Stmt, result, test.IsComment)
+			if result := migrate.TrimComments(test.Stmt); result != test.Expected {
+				t.Errorf("TrimComments(%q) = %q, expected %q", test.Stmt, result, test.Expected)
 			}
 		})
 	}
