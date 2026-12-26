@@ -105,7 +105,7 @@ func (b *Batch) BindStructMap(qry *Queryx, arg0 interface{}, arg1 map[string]int
 
 // query adds the query to the batch, UDTs in args are bound the same way as in Queryx.Bind.
 func (b *Batch) query(qry *Queryx, args []interface{}) {
-	b.Query(qry.Statement(), udtWrapSlice(qry.Mapper, qry.strict, args)...)
+	b.Query(qry.Statement(), udtWrapArgs(qry.Mapper, qry.strict, args)...)
 }
 
 // DefaultTimestamp will enable the with default timestamp flag on the query.

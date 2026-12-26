@@ -234,7 +234,7 @@ func (q *Queryx) bindMapArgs(arg map[string]interface{}) ([]interface{}, error) 
 // Bind sets query arguments of query. This can also be used to rebind new query arguments
 // to an existing query instance.
 func (q *Queryx) Bind(v ...interface{}) *Queryx {
-	q.Query.Bind(udtWrapSlice(q.Mapper, q.strict, v)...)
+	q.Query.Bind(udtWrapArgs(q.Mapper, q.strict, v)...)
 	return q
 }
 

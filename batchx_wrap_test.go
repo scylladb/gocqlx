@@ -104,3 +104,68 @@ func TestBatchBindWrapsUDT(t *testing.T) {
 		}
 	})
 }
+
+type customUDT struct {
+	UDT
+	FirstName string
+}
+
+func (customUDT) MarshalUDT(string, gocql.TypeInfo) ([]byte, error) {
+	return []byte("custom"), nil
+}
+
+func TestBindUDTArgument(t *testing.T) {
+	type address struct {
+		City string
+	}
+	type fullName struct {
+		UDT
+		FirstName *string
+		Address   *address
+	}
+
+	textTyp := gocql.NewNativeType(4, gocql.TypeText)
+	bind := func(t *testing.T, arg interface{}) interface{} {
+		t.Helper()
+		b := &Batch{Batch: &gocql.Batch{Type: gocql.LoggedBatch}}
+		if err := b.Bind(Query(&gocql.Query{}, []string{"name"}), arg); err != nil {
+			t.Fatal(err)
+		}
+		return b.Entries[0].Args[0]
+	}
+
+	t.Run("nil pointer", func(t *testing.T) {
+		if v, ok := bind(t, (*fullName)(nil)).(*fullName); !ok || v != nil {
+			t.Errorf("got %#v, expected a nil *fullName", v)
+		}
+	})
+
+	t.Run("nil fields are null and not allocated", func(t *testing.T) {
+		name := &fullName{}
+		for _, arg := range []interface{}{name, *name} {
+			u := bind(t, arg).(gocql.UDTMarshaler)
+			for _, field := range []string{"first_name", "address.city"} {
+				data, err := u.MarshalUDT(field, textTyp)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if data != nil {
+					t.Errorf("%s = %q, expected null", field, data)
+				}
+			}
+		}
+		if name.FirstName != nil || name.Address != nil {
+			t.Errorf("binding changed the argument to %+v", name)
+		}
+	})
+
+	t.Run("own marshaler", func(t *testing.T) {
+		data, err := bind(t, customUDT{FirstName: "Ann"}).(gocql.UDTMarshaler).MarshalUDT("first_name", textTyp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != "custom" {
+			t.Errorf("first_name = %q, expected custom", data)
+		}
+	})
+}
