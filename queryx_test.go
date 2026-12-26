@@ -5,6 +5,7 @@
 package gocqlx
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -254,5 +255,35 @@ func TestQueryxProtocolV5Options(t *testing.T) {
 	}
 	if err := got.Err(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestQueryxWithContextReturnsCopy(t *testing.T) {
+	type key struct{}
+
+	base := Query(&gocql.Query{}, []string{"id"})
+	a := base.WithContext(context.WithValue(context.Background(), key{}, "a"))
+	b := base.WithContext(context.WithValue(context.Background(), key{}, "b"))
+
+	for _, tt := range []struct {
+		q    *Queryx
+		want interface{}
+	}{
+		{base, nil},
+		{a, "a"},
+		{b, "b"},
+	} {
+		if got := tt.q.Context().Value(key{}); got != tt.want {
+			t.Errorf("context value = %v, expected %v", got, tt.want)
+		}
+	}
+
+	// A binding error of one query must not show up in the others.
+	a.BindMap(map[string]interface{}{})
+	if a.Err() == nil {
+		t.Error("expected a binding error")
+	}
+	if base.Err() != nil || b.Err() != nil {
+		t.Errorf("binding error leaked, base: %v, b: %v", base.Err(), b.Err())
 	}
 }
