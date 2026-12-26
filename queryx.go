@@ -242,6 +242,9 @@ func (q *Queryx) Bind(v ...interface{}) *Queryx {
 // row into the values pointed at by dest and discards the rest. If no rows
 // were selected, ErrNotFound is returned.
 func (q *Queryx) Scan(v ...interface{}) error {
+	if q.err != nil {
+		return q.err
+	}
 	return q.Query.Scan(udtWrapSlice(q.Mapper, q.strict, v)...)
 }
 
@@ -272,6 +275,10 @@ func (q *Queryx) ExecRelease() error {
 // accurate "applied" value. See the documentation of NoSkipMetaData method on this page
 // for more details.
 func (q *Queryx) ExecCAS() (applied bool, err error) {
+	if q.err != nil {
+		return false, q.err
+	}
+
 	q.NoSkipMetadata()
 	iter := q.Iter().StructOnly()
 	if err := iter.Get(&struct{}{}); err != nil {
@@ -370,7 +377,19 @@ func (q *Queryx) SelectRelease(dest interface{}) error {
 // Iter returns Iterx instance for the query. It should be used when data is too
 // big to be loaded with Select in order to do row by row iteration.
 // See Iterx StructScan function.
+//
+// If binding the query failed, the query is not executed. The returned iterator
+// has no rows and its Close method returns the binding error.
 func (q *Queryx) Iter() *Iterx {
+	if q.err != nil {
+		return &Iterx{
+			err:    q.err,
+			Iter:   new(gocql.Iter),
+			Mapper: q.Mapper,
+			strict: q.strict,
+		}
+	}
+
 	return &Iterx{
 		Iter:   q.Query.Iter(),
 		Mapper: q.Mapper,
