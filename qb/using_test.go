@@ -79,6 +79,17 @@ func TestUsing(t *testing.T) {
 			S: "USING TTL 1 AND TIMESTAMP ? ",
 			N: []string{"ts"},
 		},
+		// TimestampNamed TTL
+		{
+			B: new(using).TimestampNamed("ts").TTL(time.Second),
+			S: "USING TTL 1 AND TIMESTAMP ? ",
+			N: []string{"ts"},
+		},
+		// TTLNamed replaced by TTL
+		{
+			B: new(using).TTLNamed("ttl").TTL(0),
+			S: "USING TTL 0 ",
+		},
 		// TTLNamed TimestampNamed
 		{
 			B: new(using).TTLNamed("ttl").TimestampNamed("ts"),
@@ -169,6 +180,20 @@ func TestUsing(t *testing.T) {
 			t.Error(diff)
 		}
 		if diff := cmp.Diff(test.N, names); diff != "" {
+			t.Error(diff)
+		}
+	}
+}
+
+func TestUsingWriteCqlTwice(t *testing.T) {
+	u := new(using).TTL(0).TimestampNamed("ts")
+	for i := 0; i < 2; i++ {
+		cql := new(bytes.Buffer)
+		names := u.writeCql(cql)
+		if diff := cmp.Diff("USING TTL 0 AND TIMESTAMP ? ", cql.String()); diff != "" {
+			t.Error(diff)
+		}
+		if diff := cmp.Diff([]string{"ts"}, names); diff != "" {
 			t.Error(diff)
 		}
 	}

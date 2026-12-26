@@ -36,7 +36,7 @@ func (u *using) TTL(d time.Duration) *using {
 	if u.ttl == 0 {
 		u.ttl = -1
 	}
-	u.timestampName = ""
+	u.ttlName = ""
 	return u
 }
 
@@ -79,11 +79,12 @@ func (u *using) writeCql(cql *bytes.Buffer) (names []string) {
 	writePreamble := u.preambleWriter()
 
 	if u.ttl != 0 {
-		if u.ttl == -1 {
-			u.ttl = 0
+		ttl := u.ttl
+		if ttl == -1 {
+			ttl = 0
 		}
 		writePreamble(cql)
-		fmt.Fprintf(cql, "TTL %d ", u.ttl)
+		fmt.Fprintf(cql, "TTL %d ", ttl)
 	} else if u.ttlName != "" {
 		writePreamble(cql)
 		cql.WriteString("TTL ? ")
