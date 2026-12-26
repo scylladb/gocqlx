@@ -89,8 +89,9 @@ func (q *Queryx) WithContext(ctx context.Context) *Queryx {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	q.Query = q.Query.WithContext(ctx)
-	return q
+	q2 := *q
+	q2.Query = q.Query.WithContext(ctx)
+	return &q2
 }
 
 // Prefetch sets the default threshold for pre-fetching new pages. If
