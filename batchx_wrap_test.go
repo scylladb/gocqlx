@@ -5,6 +5,7 @@
 package gocqlx
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -114,6 +115,28 @@ func (customUDT) MarshalUDT(string, gocql.TypeInfo) ([]byte, error) {
 	return []byte("custom"), nil
 }
 
+type pointerUDT struct {
+	UDT
+	FirstName string
+}
+
+func (*pointerUDT) MarshalUDT(string, gocql.TypeInfo) ([]byte, error) {
+	return []byte("custom"), nil
+}
+
+type textName struct {
+	FirstName string
+}
+
+func (textName) MarshalCQL(gocql.TypeInfo) ([]byte, error) {
+	return []byte("text"), nil
+}
+
+type embeddedTextUDT struct {
+	UDT
+	textName
+}
+
 func TestBindUDTArgument(t *testing.T) {
 	type address struct {
 		City string
@@ -168,4 +191,26 @@ func TestBindUDTArgument(t *testing.T) {
 			t.Errorf("first_name = %q, expected custom", data)
 		}
 	})
+
+	// The driver doesn't see these marshalers, or they don't encode the UDT.
+	for _, arg := range []interface{}{
+		pointerUDT{FirstName: "Ann"},
+		&pointerUDT{FirstName: "Ann"},
+		embeddedTextUDT{textName: textName{FirstName: "Ann"}},
+		&embeddedTextUDT{textName: textName{FirstName: "Ann"}},
+	} {
+		t.Run(fmt.Sprintf("mapped %T", arg), func(t *testing.T) {
+			u, ok := bind(t, arg).(udt)
+			if !ok {
+				t.Fatalf("argument is %T, expected udt", bind(t, arg))
+			}
+			data, err := u.MarshalUDT("first_name", textTyp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != "Ann" {
+				t.Errorf("first_name = %q, expected Ann", data)
+			}
+		})
+	}
 }

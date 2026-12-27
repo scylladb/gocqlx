@@ -81,17 +81,19 @@ func udtWrapSlice(mapper *reflectx.Mapper, strict bool, v []interface{}) []inter
 }
 
 // udtWrapArgs adds UDT wrapper to query arguments if needed. The arguments are only read,
-// nil pointers and types with their own marshaler are left to the driver.
+// nil pointers and types with their own MarshalUDT are left to the driver.
 func udtWrapArgs(mapper *reflectx.Mapper, strict bool, v []interface{}) []interface{} {
 	for i := range v {
 		if _, ok := v[i].(UDT); !ok || isNilPointer(v[i]) {
 			continue
 		}
-		switch v[i].(type) {
-		case gocql.Marshaler, gocql.UDTMarshaler:
+		value := reflect.Indirect(reflect.ValueOf(v[i]))
+		// The driver dereferences pointers before it looks for a marshaler, so a method
+		// with a pointer receiver doesn't count. Neither does MarshalCQL, it is usually
+		// promoted from an embedded struct and doesn't encode the UDT.
+		if _, ok := value.Interface().(gocql.UDTMarshaler); ok {
 			continue
 		}
-		value := reflect.Indirect(reflect.ValueOf(v[i]))
 		v[i] = udt{value: value, field: readOnlyFieldMap(value, mapper), strict: strict}
 	}
 	return v
