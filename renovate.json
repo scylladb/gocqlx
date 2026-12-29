@@ -16,6 +16,20 @@
       "minimumReleaseAge": "60 days"
     },
     {
+      "description": "Our own actions and shared workflows: no wait and no schedule. Their pins follow a branch, so each new commit would restart the wait.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["scylladb/**"],
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Our own Docker images, for example ScyllaDB: no wait and no schedule.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["scylladb/**"],
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Update docs Python dependencies together, including transitive dependencies through lock file maintenance",
       "matchManagers": ["pep621"],
       "matchFileNames": ["docs/**"],
