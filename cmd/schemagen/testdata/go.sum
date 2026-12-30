@@ -8,6 +8,8 @@ github.com/klauspost/compress v1.18.7 h1:aUyZsS4kH3QTKurYhAOwAHxllVPnOthb3vPfnF1
 github.com/klauspost/compress v1.18.7/go.mod h1:cwPg85FWrGar70rWktvGQj8/hthj3wpl0PGDogxkrSQ=
 github.com/klauspost/compress v1.20.0 h1:a3C1ke2ohxFymNlb2HWAHjDeKCI90scRskErZkR0ezA=
 github.com/klauspost/compress v1.20.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
+github.com/klauspost/compress v1.21.0 h1:sGk6j2IOVftytfzKQhHFlCqk29knNsn5S4tp4k0vNGw=
+github.com/klauspost/compress v1.21.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/scylladb/go-reflectx v1.0.1 h1:b917wZM7189pZdlND9PbIJ6NQxfDPfBvUaQ7cjj1iZQ=
@@ -16,6 +18,8 @@ github.com/scylladb/gocql v1.18.3 h1:OpHMqnDLP7/B+xdomrex2YPzMXq9pw/g/Q99mcV2E+U
 github.com/scylladb/gocql v1.18.3/go.mod h1:ZC9IgUCZsd9UdPeWPv7M2l9F43BgPFUAqoqL5cljwVo=
 github.com/scylladb/gocql v1.20.0 h1:kNpU1uj9HK3bIsl4IiofFcFWaK6FrD2OnpsY9bsBeAc=
 github.com/scylladb/gocql v1.20.0/go.mod h1:VwJQvUW93ztgs6wvA4XPWQu6i60B444VUXimePzXTok=
+github.com/scylladb/gocql v1.21.0 h1:PuGfAE1H8/ORmkRMKlJWb8VsDqBhs6Nj4dEi7+16b1g=
+github.com/scylladb/gocql v1.21.0/go.mod h1:lXhr7PpYg/mlsOh4Dzofa/wliApIV++BCof80jS3rCU=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 go.yaml.in/yaml/v2 v2.4.3 h1:6gvOSjQoTB3vt1l+CU+tSyi/HOjfOjRLJ4YwYZGwRO0=
