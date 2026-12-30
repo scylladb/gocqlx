@@ -166,6 +166,38 @@ func (t *Table) InsertBuilder() *qb.InsertBuilder {
 	return qb.Insert(t.metadata.Name).Columns(t.metadata.Columns...)
 }
 
+// InsertColumns returns an insert statement for the supplied columns, in order.
+// If no columns are supplied, it returns the same statement as Insert.
+func (t *Table) InsertColumns(columns ...string) (stmt string, names []string) {
+	if len(columns) == 0 {
+		return t.Insert()
+	}
+
+	return t.InsertColumnsBuilder(columns...).ToCql()
+}
+
+// InsertColumnsQuery returns a query which inserts the supplied columns.
+// If no columns are supplied, it inserts all columns.
+func (t *Table) InsertColumnsQuery(session gocqlx.Session, columns ...string) *gocqlx.Queryx {
+	return session.Query(t.InsertColumns(columns...))
+}
+
+// InsertColumnsQueryContext returns an insert query with the supplied context.
+// If no columns are supplied, it inserts all columns.
+func (t *Table) InsertColumnsQueryContext(ctx context.Context, session gocqlx.Session, columns ...string) *gocqlx.Queryx {
+	return t.InsertColumnsQuery(session, columns...).WithContext(ctx)
+}
+
+// InsertColumnsBuilder returns a builder initialised with the supplied columns.
+// If no columns are supplied, it is initialised with all columns.
+func (t *Table) InsertColumnsBuilder(columns ...string) *qb.InsertBuilder {
+	if len(columns) == 0 {
+		return t.InsertBuilder()
+	}
+
+	return qb.Insert(t.metadata.Name).Columns(columns...)
+}
+
 // Update returns update by primary key statement.
 func (t *Table) Update(columns ...string) (stmt string, names []string) {
 	return t.UpdateBuilder(columns...).ToCql()

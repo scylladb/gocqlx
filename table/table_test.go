@@ -5,13 +5,24 @@
 package table
 
 import (
+	"context"
 	"sync"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/scylladb/gocqlx/v3"
 	"github.com/scylladb/gocqlx/v3/qb"
 )
+
+// Keep the exact existing method types, including interface implementations and
+// typed method values, compatible when adding custom-column insert helpers.
+var _ interface {
+	Insert() (string, []string)
+	InsertQuery(gocqlx.Session) *gocqlx.Queryx
+	InsertQueryContext(context.Context, gocqlx.Session) *gocqlx.Queryx
+	InsertBuilder() *qb.InsertBuilder
+} = (*Table)(nil)
 
 func TestTableGet(t *testing.T) {
 	table := []struct {
@@ -151,6 +162,80 @@ func TestTableInsert(t *testing.T) {
 		if diff := cmp.Diff(test.N, names); diff != "" {
 			t.Error(diff, names)
 		}
+	}
+}
+
+func TestTableInsertColumns(t *testing.T) {
+	tbl := New(Metadata{
+		Name:    "ks.tableName",
+		Columns: []string{"a", "b", "c", "d"},
+		PartKey: []string{"a"},
+		SortKey: []string{"b"},
+	})
+	tests := []struct {
+		name    string
+		columns []string
+		stmt    string
+		names   []string
+	}{
+		{
+			name:  "default",
+			stmt:  `INSERT INTO ks."tableName" (a,b,c,d) VALUES (?,?,?,?) `,
+			names: []string{"a", "b", "c", "d"},
+		},
+		{
+			name:    "empty",
+			columns: []string{},
+			stmt:    `INSERT INTO ks."tableName" (a,b,c,d) VALUES (?,?,?,?) `,
+			names:   []string{"a", "b", "c", "d"},
+		},
+		{
+			name:    "subset in caller order",
+			columns: []string{"d", "b", "a"},
+			stmt:    `INSERT INTO ks."tableName" (d,b,a) VALUES (?,?,?) `,
+			names:   []string{"d", "b", "a"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			stmt, names := tbl.InsertColumns(test.columns...)
+			if diff := cmp.Diff(test.stmt, stmt); diff != "" {
+				t.Error(diff)
+			}
+			if diff := cmp.Diff(test.names, names); diff != "" {
+				t.Error(diff)
+			}
+			stmt, names = tbl.InsertColumnsBuilder(test.columns...).ToCql()
+			if diff := cmp.Diff(test.stmt, stmt); diff != "" {
+				t.Error(diff)
+			}
+			if diff := cmp.Diff(test.names, names); diff != "" {
+				t.Error(diff)
+			}
+		})
+	}
+
+	stmt, names := tbl.InsertColumnsBuilder("a", "b").NamedColumn("d", "value").Unique().ToCql()
+	if want := `INSERT INTO ks."tableName" (a,b,d) VALUES (?,?,?) IF NOT EXISTS `; stmt != want {
+		t.Errorf("builder statement = %q, want %q", stmt, want)
+	}
+	if diff := cmp.Diff([]string{"a", "b", "value"}, names); diff != "" {
+		t.Error(diff)
+	}
+	// Customizing a builder must not change the cached default or later builders.
+	stmt, names = tbl.Insert()
+	if diff := cmp.Diff(tests[0].stmt, stmt); diff != "" {
+		t.Error(diff)
+	}
+	if diff := cmp.Diff(tests[0].names, names); diff != "" {
+		t.Error(diff)
+	}
+	stmt, names = tbl.InsertColumnsBuilder("a", "b").ToCql()
+	if want := `INSERT INTO ks."tableName" (a,b) VALUES (?,?) `; stmt != want {
+		t.Errorf("new builder statement = %q, want %q", stmt, want)
+	}
+	if diff := cmp.Diff([]string{"a", "b"}, names); diff != "" {
+		t.Error(diff)
 	}
 }
 
