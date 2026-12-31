@@ -21,6 +21,7 @@ type UDT interface {
 var (
 	_ gocql.UDTMarshaler   = udt{}
 	_ gocql.UDTUnmarshaler = udt{}
+	_ gocql.Unmarshaler    = udt{}
 )
 
 type udt struct {
@@ -57,6 +58,21 @@ func (u udt) UnmarshalUDT(name string, info gocql.TypeInfo, data []byte) error {
 		return nil
 	}
 	return fmt.Errorf("missing name %q in %s", name, u.value.Type())
+}
+
+// UnmarshalCQL resets the UDT's fields when the value is null. gocql does not
+// call UnmarshalUDT in that case, so a reused destination would keep old data.
+func (u udt) UnmarshalCQL(info gocql.TypeInfo, data []byte) error {
+	if t, ok := info.(gocql.UDTTypeInfo); ok && len(data) == 0 {
+		for _, e := range t.Elements {
+			if value, ok := u.field[e.Name]; ok {
+				value.Set(reflect.Zero(value.Type()))
+			}
+		}
+		return nil
+	}
+	// Pass only UnmarshalUDT on, so that gocql does not call this method again.
+	return gocql.Unmarshal(info, data, struct{ gocql.UDTUnmarshaler }{u})
 }
 
 // udtWrapValue adds UDT wrapper if needed.
