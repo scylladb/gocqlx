@@ -1013,3 +1013,70 @@ func TestIterxCAS(t *testing.T) {
 		t.Error("GetCAS()=%=v expected to have pre-image", john)
 	}
 }
+
+type ptrUDTName struct {
+	gocqlx.UDT
+	FirstName string
+	LastName  string
+}
+
+type ptrUDTRow struct {
+	ID   int         `db:"id"`
+	Name *ptrUDTName `db:"name"`
+}
+
+func TestIterxStructPtrUDTField(t *testing.T) {
+	session := gocqlxtest.CreateSession(t)
+	defer session.Close()
+
+	if err := session.ExecStmt(`CREATE TYPE gocqlx_test.iterx_ptr_udt (first_name text, last_name text, nickname text)`); err != nil {
+		t.Fatal("create type:", err)
+	}
+
+	if err := session.ExecStmt(`CREATE TABLE gocqlx_test.iterx_ptr_udt_table (id int PRIMARY KEY, name gocqlx_test.iterx_ptr_udt)`); err != nil {
+		t.Fatal("create table:", err)
+	}
+
+	if err := session.ExecStmt(`INSERT INTO gocqlx_test.iterx_ptr_udt_table (id, name) VALUES (1, {first_name: 'John', last_name: 'Doe', nickname: 'JD'})`); err != nil {
+		t.Fatal("insert:", err)
+	}
+
+	const stmt = `SELECT id, name FROM iterx_ptr_udt_table WHERE id = ?`
+
+	t.Run("get", func(t *testing.T) {
+		var row ptrUDTRow
+		if err := session.Query(stmt, nil).Bind(1).Iter().Get(&row); err != nil {
+			t.Fatal("Get() failed:", err)
+		}
+		if row.Name == nil {
+			t.Fatal("Get() Name is nil, expected populated UDT")
+		}
+		if row.Name.FirstName != "John" || row.Name.LastName != "Doe" {
+			t.Fatalf("Get() Name=%+v expected FirstName=John LastName=Doe", *row.Name)
+		}
+	})
+
+	t.Run("select", func(t *testing.T) {
+		var rows []ptrUDTRow
+		if err := session.Query(stmt, nil).Bind(1).Iter().Select(&rows); err != nil {
+			t.Fatal("Select() failed:", err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("Select()=%+v expected 1 row got %d", rows, len(rows))
+		}
+		if rows[0].Name == nil {
+			t.Fatal("Select() Name is nil, expected populated UDT")
+		}
+		if rows[0].Name.FirstName != "John" || rows[0].Name.LastName != "Doe" {
+			t.Fatalf("Select() Name=%+v expected FirstName=John LastName=Doe", *rows[0].Name)
+		}
+	})
+
+	t.Run("strict", func(t *testing.T) {
+		var row ptrUDTRow
+		err := session.Query(stmt, nil).Bind(1).Iter().Strict().Get(&row)
+		if err == nil || !strings.Contains(err.Error(), "nickname") {
+			t.Fatalf("Strict Get() error=%v expected missing name \"nickname\"", err)
+		}
+	})
+}

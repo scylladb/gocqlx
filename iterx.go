@@ -301,8 +301,15 @@ func (iter *Iterx) fieldsByTraversal(value reflect.Value, traversals [][]int, va
 		if len(traversal) == 0 {
 			continue
 		}
-		f := reflectx.FieldByIndexes(value, traversal).Addr()
-		values[i] = udtWrapValue(f, iter.Mapper, iter.strict)
+		f := reflectx.FieldByIndexes(value, traversal)
+		// A pointer-valued UDT field (*T) already implements UDT through its
+		// method set. Taking its address would yield **T, which does not
+		// implement UDT and would bypass makeUDT, the Mapper and Strict checks.
+		if f.Kind() == reflect.Ptr && f.Type().Implements(autoUDTInterface) {
+			values[i] = udtWrapValue(f, iter.Mapper, iter.strict)
+			continue
+		}
+		values[i] = udtWrapValue(f.Addr(), iter.Mapper, iter.strict)
 	}
 
 	return nil
