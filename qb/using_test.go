@@ -24,6 +24,29 @@ func TestTimestamp(t *testing.T) {
 	}
 }
 
+func TestTimestampOutsideUnixNanoRange(t *testing.T) {
+	table := []struct {
+		Name string
+		T    time.Time
+		E    int64
+	}{
+		{"before 1678", time.Date(1600, 1, 1, 0, 0, 0, 0, time.UTC), -11676096000000000},
+		{"after 2262", time.Date(2300, 1, 1, 0, 0, 0, 0, time.UTC), 10413792000000000},
+		{"zero time", time.Time{}, -62135596800000000},
+		{"just before the epoch", time.Unix(0, -1), -1},
+		{"fraction before the epoch", time.Unix(0, -1500), -2},
+		{"fraction after the epoch", time.Unix(0, 1999), 1},
+	}
+
+	for _, test := range table {
+		t.Run(test.Name, func(t *testing.T) {
+			if got := Timestamp(test.T); got != test.E {
+				t.Fatalf("Timestamp(%s) = %d, want %d", test.T, got, test.E)
+			}
+		})
+	}
+}
+
 func TestUsing(t *testing.T) {
 	table := []struct {
 		B *using
@@ -45,6 +68,11 @@ func TestUsing(t *testing.T) {
 		{
 			B: new(using).Timestamp(time.Date(2005, 5, 5, 0, 0, 0, 0, time.UTC)),
 			S: "USING TIMESTAMP 1115251200000000 ",
+		},
+		// Timestamp just before the epoch
+		{
+			B: new(using).Timestamp(time.Unix(0, -1)),
+			S: "USING TIMESTAMP -1 ",
 		},
 		// TimestampNamed
 		{
