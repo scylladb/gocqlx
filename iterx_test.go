@@ -1013,3 +1013,45 @@ func TestIterxCAS(t *testing.T) {
 		t.Error("GetCAS()=%=v expected to have pre-image", john)
 	}
 }
+
+func TestIterxStructScanNullUDT(t *testing.T) {
+	session := gocqlxtest.CreateSession(t)
+	t.Cleanup(func() {
+		session.Close()
+	})
+
+	if err := session.ExecStmt(`CREATE TYPE gocqlx_test.null_udt_name (first text, last text)`); err != nil {
+		t.Fatal("create type:", err)
+	}
+	if err := session.ExecStmt(`CREATE TABLE gocqlx_test.null_udt_table (pk int, ck int, name gocqlx_test.null_udt_name, PRIMARY KEY (pk, ck))`); err != nil {
+		t.Fatal("create table:", err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO gocqlx_test.null_udt_table (pk, ck, name) VALUES (1, 1, {first: 'John', last: 'Doe'})`,
+		`INSERT INTO gocqlx_test.null_udt_table (pk, ck) VALUES (1, 2)`,
+	} {
+		if err := session.ExecStmt(stmt); err != nil {
+			t.Fatal("insert:", err)
+		}
+	}
+
+	type Name struct {
+		gocqlx.UDT
+		First string
+		Last  string
+	}
+	var row struct {
+		Ck   int
+		Name Name
+	}
+
+	iter := session.Query(`SELECT ck, name FROM gocqlx_test.null_udt_table WHERE pk = 1`, nil).Iter()
+	var got []Name
+	for iter.StructScan(&row) {
+		got = append(got, row.Name)
+	}
+	if err := iter.Close(); err != nil {
+		t.Fatal("scan:", err)
+	}
+	diff(t, []Name{{First: "John", Last: "Doe"}, {}}, got)
+}
