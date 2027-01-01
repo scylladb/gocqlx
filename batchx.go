@@ -3,6 +3,7 @@ package gocqlx
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gocql/gocql"
@@ -65,7 +66,7 @@ func (b *Batch) BindStruct(qry *Queryx, arg interface{}) error {
 	if err != nil {
 		return err
 	}
-	b.Query(qry.Statement(), args...)
+	b.query(qry, args)
 	return nil
 }
 
@@ -75,7 +76,8 @@ func (b *Batch) Bind(qry *Queryx, args ...interface{}) error {
 	if len(qry.Names) != len(args) {
 		return fmt.Errorf("query requires %d arguments, but %d provided", len(qry.Names), len(args))
 	}
-	b.Query(qry.Statement(), args...)
+	// The slice may belong to the caller, don't wrap UDTs in place.
+	b.query(qry, slices.Clone(args))
 	return nil
 }
 
@@ -86,7 +88,7 @@ func (b *Batch) BindMap(qry *Queryx, arg map[string]interface{}) error {
 	if err != nil {
 		return err
 	}
-	b.Query(qry.Statement(), args...)
+	b.query(qry, args)
 	return nil
 }
 
@@ -97,8 +99,13 @@ func (b *Batch) BindStructMap(qry *Queryx, arg0 interface{}, arg1 map[string]int
 	if err != nil {
 		return err
 	}
-	b.Query(qry.Statement(), args...)
+	b.query(qry, args)
 	return nil
+}
+
+// query adds the query to the batch, UDTs in args are bound the same way as in Queryx.Bind.
+func (b *Batch) query(qry *Queryx, args []interface{}) {
+	b.Query(qry.Statement(), udtWrapArgs(qry.Mapper, qry.strict, args)...)
 }
 
 // DefaultTimestamp will enable the with default timestamp flag on the query.
