@@ -23,7 +23,7 @@ var DefaultBindTransformer Transformer
 // statement for filled and partially filled named parameters.
 var UnsetEmptyTransformer = func(name string, val interface{}) interface{} {
 	v := reflect.ValueOf(val)
-	if v.IsZero() {
+	if !v.IsValid() || v.IsZero() {
 		return gocql.UnsetValue
 	}
 	return val
