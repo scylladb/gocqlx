@@ -263,14 +263,15 @@ func (iter *Iterx) structScan(value reflect.Value) bool {
 		columns := columnNames(iter.Columns())
 		cas := len(columns) > 0 && columns[0] == appliedColumn
 
-		iter.fields = iter.Mapper.TraversalsByName(value.Type(), columns)
+		fields := iter.Mapper.TraversalsByName(value.Type(), columns)
 		// if we are strict and it's not CAS query and are missing fields, return an error
 		if iter.strict && !cas {
-			if f, err := missingFields(iter.fields); err != nil {
+			if f, err := missingFields(fields); err != nil {
 				iter.err = fmt.Errorf("missing destination name %q in %s", columns[f], reflect.Indirect(value).Type())
 				return false
 			}
 		}
+		iter.fields = fields
 		iter.values = make([]interface{}, len(columns))
 		if cas {
 			iter.values[0] = &iter.applied
